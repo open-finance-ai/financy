@@ -655,6 +655,48 @@ describe('financy proposals', () => {
     expect(JSON.parse(stdout)).toEqual({ data: proposal, replayed: true, idempotencyKey: 'order-17' })
   })
 
+  it('create rejects empty, untrimmed, control or non-ASCII --idempotency-key before calling the API (exit 2)', async () => {
+    const { close } = mockApi()
+    teardown = close
+    const path = draftFile(JSON.stringify(draftRequest))
+
+    for (const bad of [
+      '',
+      '   ',
+      ' order-17',
+      'order-17 ',
+      '\torder-17',
+      'order-17\t',
+      'order\t17',
+      'order\r\nX-Injected: 1',
+      'order\r17',
+      'order\u000017',
+      'order\u000717',
+      'order\u007f17',
+      'café-1',
+      'חשבונית-1',
+    ]) {
+      const { code, stderr } = await runCli(
+        ['proposals', 'create', INTEGRATION_ID, '--file', path, '--idempotency-key', bad, '--json'],
+        { env: ENV },
+      )
+      expect(code, `key ${JSON.stringify(bad)}`).toBe(2)
+      expect(JSON.parse(stderr).error.code, `key ${JSON.stringify(bad)}`).toBe('INVALID_ARGUMENT')
+    }
+  })
+
+  it('createDraft rejects a runtime non-string idempotencyKey before any network call', async () => {
+    const { close } = mockApi()
+    teardown = close
+    const { createDraft } = await import('../src/core/integrations.js')
+    const { resolveEndpoints } = await import('../src/config.js')
+    const config = { clientId: 'cid', clientSecret: 'secret', userId: 'uid', ...resolveEndpoints(ENV) }
+
+    await expect(
+      createDraft(config, new Date('2026-10-11T09:00:00Z'), INTEGRATION_ID, draftRequest, 123 as unknown as string),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', exitCode: 2 })
+  })
+
   it('create rejects a file that is not a draft request (exit 2, nothing sent)', async () => {
     setup()
 

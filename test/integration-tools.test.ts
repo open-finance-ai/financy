@@ -1,5 +1,7 @@
+import { join } from 'node:path'
 import { describe, it, expect, afterEach } from 'vitest'
 import { mockApi, seedToken } from './helpers/mock-api.js'
+import { makeJwt } from './helpers/jwt.js'
 import { testConfigDir } from './setup.js'
 import { callTool, TOOLS } from '../src/mcp/tools.js'
 import { INTEGRATION_TOOLS, LOCAL_TOOLS, callLocalTool } from '../src/mcp/integration-tools.js'
@@ -24,12 +26,12 @@ afterEach(async () => {
   teardown = undefined
 })
 
-function env() {
+function env(subdir?: string) {
   return {
     FINANCY_CLIENT_ID: 'cid',
     FINANCY_CLIENT_SECRET: 'secret',
     FINANCY_USER_ID: 'uid',
-    FINANCY_CONFIG_DIR: testConfigDir(),
+    FINANCY_CONFIG_DIR: subdir ? join(testConfigDir(), subdir) : testConfigDir(),
   }
 }
 
@@ -118,6 +120,16 @@ describe('invoicing tool registry', () => {
     const result = await callLocalTool('list_connections', {}, { env: env() })
 
     expect(result).toEqual({ data: [], count: 0, nextPage: null })
+  })
+
+  it('every draft tool exposes an optional idempotencyKey string argument with reuse guidance', () => {
+    for (const name of DRAFT_TOOLS) {
+      const tool = INTEGRATION_TOOLS.find((t) => t.name === name)!
+      const prop = tool.inputSchema.properties.idempotencyKey as { type?: string; description?: string } | undefined
+      expect(prop).toMatchObject({ type: 'string' })
+      expect(prop?.description).toMatch(/IDEMPOTENCY_KEY_REUSED/)
+      expect(tool.inputSchema.required ?? []).not.toContain('idempotencyKey')
+    }
   })
 })
 
@@ -264,11 +276,19 @@ describe('invoicing read tools', () => {
 })
 
 describe('invoicing draft tools', () => {
-  function capturePost(pool: ReturnType<typeof setup>) {
-    const seen: { body?: unknown } = {}
-    pool.intercept({ path: `${BASE}/${INTEGRATION_ID}/proposals`, method: 'POST' }).reply((opts) => {
-      seen.body = JSON.parse(opts.body as string)
-      return { statusCode: 201, data: JSON.stringify({ proposal }) }
+  function capturePost(
+    pool: ReturnType<typeof setup>,
+    opts: { headers?: Record<string, string>; proposalBody?: Record<string, unknown> } = {},
+  ) {
+    const seen: { body?: unknown; headers?: Record<string, string> } = {}
+    pool.intercept({ path: `${BASE}/${INTEGRATION_ID}/proposals`, method: 'POST' }).reply((req) => {
+      seen.body = JSON.parse(req.body as string)
+      seen.headers = req.headers as Record<string, string>
+      return {
+        statusCode: 201,
+        data: JSON.stringify({ proposal: opts.proposalBody ?? proposal }),
+        ...(opts.headers ? { responseOptions: { headers: opts.headers } } : {}),
+      }
     })
     return seen
   }
@@ -361,5 +381,237 @@ describe('invoicing draft tools', () => {
     const result = await callLocalTool('draft_invoice', { counterpartyId: CUSTOMER_ID }, { env: env() })
 
     expect(result).toMatchObject({ error: { code: 'MISSING_ARGUMENT' } })
+  })
+
+  it('forwards caller-supplied idempotencyKey on every draft tool without leaking it into the body', async () => {
+    const lines = [{ description: 'עיצוב לוגו', quantity: 1, unitPriceMinor: 234000 }]
+    const cases: Array<{ name: string; args: Record<string, unknown>; key: string }> = [
+      {
+        name: 'draft_invoice',
+        key: 'idem-invoice-1',
+        args: { integrationId: INTEGRATION_ID, counterpartyId: CUSTOMER_ID, lines, pricesIncludeVat: true },
+      },
+      {
+        name: 'draft_invoice_receipt',
+        key: 'idem-inv-rec-2',
+        args: {
+          integrationId: INTEGRATION_ID,
+          counterpartyId: CUSTOMER_ID,
+          lines,
+          pricesIncludeVat: true,
+          paymentMethod: 'card',
+          paymentDate: '2026-10-11',
+        },
+      },
+      {
+        name: 'draft_receipt',
+        key: 'idem-receipt-3',
+        args: {
+          integrationId: INTEGRATION_ID,
+          targetDocumentId: DOCUMENT_ID,
+          paymentMethod: 'bank_transfer',
+          paymentDate: '2026-10-11',
+        },
+      },
+      {
+        name: 'draft_credit_note',
+        key: 'idem-credit-4',
+        args: {
+          integrationId: INTEGRATION_ID,
+          items: [{ targetDocumentId: DOCUMENT_ID, amountMinor: 50000 }],
+        },
+      },
+    ]
+
+    for (const c of cases) {
+      const pool = setup()
+      const seen = capturePost(pool)
+
+      const result = await callLocalTool(c.name, { ...c.args, idempotencyKey: c.key }, { env: env(c.name) })
+
+      expect(seen.headers?.['idempotency-key']).toBe(c.key)
+      expect(JSON.stringify(seen.body)).not.toContain('idempotencyKey')
+      expect(JSON.stringify(seen.body)).not.toContain(c.key)
+      expect(result).toEqual({ data: proposal, replayed: false, idempotencyKey: c.key })
+      await teardown?.()
+      teardown = undefined
+    }
+  })
+
+  it('reports replayed: true with the idempotencyKey and keeps redacting sensitive fields', async () => {
+    const pool = setup()
+    const seen = capturePost(pool, {
+      headers: { 'idempotent-replayed': 'true' },
+      proposalBody: { ...proposal, userId: 'person@example.com', orgId: 'org_1', businessTaxId: '500000000' },
+    })
+    const lines = [{ description: 'עיצוב לוגו', quantity: 1, unitPriceMinor: 234000 }]
+
+    const result = await callLocalTool(
+      'draft_invoice',
+      { integrationId: INTEGRATION_ID, counterpartyId: CUSTOMER_ID, lines, pricesIncludeVat: true, idempotencyKey: 'order-17' },
+      { env: env() },
+    )
+
+    expect(seen.headers?.['idempotency-key']).toBe('order-17')
+    expect(result).toEqual({ data: proposal, replayed: true, idempotencyKey: 'order-17' })
+  })
+
+  it('accepts boundary printable ASCII keys (single-char and interior space) and omits header for null or undefined', async () => {
+    const lines = [{ description: 'עיצוב לוגו', quantity: 1, unitPriceMinor: 234000 }]
+
+    for (const valid of ['k', 'order 17']) {
+      const pool = setup()
+      const seen = capturePost(pool)
+
+      const result = await callLocalTool(
+        'draft_invoice',
+        { integrationId: INTEGRATION_ID, counterpartyId: CUSTOMER_ID, lines, pricesIncludeVat: true, idempotencyKey: valid },
+        { env: env(`valid-${valid.replace(/\s+/g, '_')}`) },
+      )
+
+      expect(seen.headers?.['idempotency-key'], valid).toBe(valid)
+      expect(result, valid).toEqual({ data: proposal, replayed: false, idempotencyKey: valid })
+      await teardown?.()
+      teardown = undefined
+    }
+
+    for (const omitted of [null, undefined]) {
+      const pool = setup()
+      const seen = capturePost(pool)
+
+      const result = await callLocalTool(
+        'draft_invoice',
+        { integrationId: INTEGRATION_ID, counterpartyId: CUSTOMER_ID, lines, pricesIncludeVat: true, idempotencyKey: omitted },
+        { env: env(`omitted-${String(omitted)}`) },
+      )
+
+      expect(seen.headers?.['idempotency-key'], String(omitted)).toBeUndefined()
+      expect(result, String(omitted)).toEqual({ data: proposal, replayed: false })
+      await teardown?.()
+      teardown = undefined
+    }
+  })
+
+  it('rejects empty, untrimmed, control, non-ASCII and non-string idempotencyKey values before any request', async () => {
+    const { close } = mockApi()
+    teardown = close
+    const lines = [{ description: 'עיצוב לוגו', quantity: 1, unitPriceMinor: 234000 }]
+    const invalidKeys: unknown[] = [
+      '',
+      '   ',
+      ' order-17',
+      'order-17 ',
+      '\torder-17',
+      'order-17\t',
+      'order\t17',
+      'order-17\r\nX-Injected: 1',
+      'order-17\n',
+      'order\r17',
+      'order\u000017',
+      'order\u000717',
+      'order\u007f17',
+      'café-1',
+      'חשבונית-1',
+      123,
+      true,
+      {},
+    ]
+
+    for (const bad of invalidKeys) {
+      const result = await callLocalTool(
+        'draft_invoice',
+        { integrationId: INTEGRATION_ID, counterpartyId: CUSTOMER_ID, lines, pricesIncludeVat: true, idempotencyKey: bad },
+        { env: env() },
+      )
+      expect(result, `key ${JSON.stringify(bad)}`).toMatchObject({ error: { code: 'INVALID_ARGUMENT' } })
+    }
+  })
+
+  it('preserves the exact idempotency-key header across 401 and INSUFFICIENT_SCOPE token re-mint retries', async () => {
+    const lines = [{ description: 'עיצוב לוגו', quantity: 1, unitPriceMinor: 234000 }]
+    const retryCases: Array<{ label: string; statusCode: number; body: unknown; key: string }> = [
+      { label: '401', statusCode: 401, body: { message: 'Unauthorized' }, key: 'retry-401-key' },
+      {
+        label: 'INSUFFICIENT_SCOPE',
+        statusCode: 403,
+        body: { type: 'INSUFFICIENT_SCOPE', message: 'Stale scope.', retryable: false, userActionRequired: true, requestId: 'r' },
+        key: 'retry-scope-key',
+      },
+    ]
+
+    for (const c of retryCases) {
+      const { pool, close } = mockApi()
+      teardown = close
+      let mints = 0
+      pool
+        .intercept({ path: '/oauth/token', method: 'POST' })
+        .reply(() => {
+          mints++
+          return {
+            statusCode: 200,
+            data: JSON.stringify({ accessToken: makeJwt({ exp: Math.floor(Date.parse('2099-01-01') / 1000), n: mints }) }),
+          }
+        })
+        .times(2)
+
+      const seenKeys: Array<string | undefined> = []
+      pool
+        .intercept({ path: `${BASE}/${INTEGRATION_ID}/proposals`, method: 'POST' })
+        .reply((opts) => {
+          seenKeys.push((opts.headers as Record<string, string>)['idempotency-key'])
+          return seenKeys.length === 1
+            ? { statusCode: c.statusCode, data: JSON.stringify(c.body) }
+            : { statusCode: 201, data: JSON.stringify({ proposal }) }
+        })
+        .times(2)
+
+      const result = await callLocalTool(
+        'draft_invoice',
+        { integrationId: INTEGRATION_ID, counterpartyId: CUSTOMER_ID, lines, pricesIncludeVat: true, idempotencyKey: c.key },
+        { env: env(c.label) },
+      )
+
+      expect(mints, c.label).toBe(2)
+      expect(seenKeys, c.label).toEqual([c.key, c.key])
+      expect(result, c.label).toEqual({ data: proposal, replayed: false, idempotencyKey: c.key })
+      await teardown?.()
+      teardown = undefined
+    }
+  })
+
+  it('surfaces 409 IDEMPOTENCY_KEY_REUSED cleanly through callLocalTool', async () => {
+    const pool = setup()
+    const lines = [{ description: 'עיצוב לוגו', quantity: 1, unitPriceMinor: 234000 }]
+    let seenKey: string | undefined
+    pool.intercept({ path: `${BASE}/${INTEGRATION_ID}/proposals`, method: 'POST' }).reply((opts) => {
+      seenKey = (opts.headers as Record<string, string>)['idempotency-key']
+      return {
+        statusCode: 409,
+        data: JSON.stringify({
+          type: 'IDEMPOTENCY_KEY_REUSED',
+          message: 'That key was used for another request.',
+          retryable: false,
+          userActionRequired: false,
+          requestId: 'req_409',
+        }),
+      }
+    })
+
+    const result = await callLocalTool(
+      'draft_invoice',
+      { integrationId: INTEGRATION_ID, counterpartyId: CUSTOMER_ID, lines, pricesIncludeVat: true, idempotencyKey: 'order-17' },
+      { env: env() },
+    )
+
+    expect(seenKey).toBe('order-17')
+    expect(result).toEqual({
+      error: {
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: 'That key was used for another request.',
+        retryable: false,
+        userActionRequired: false,
+        requestId: 'req_409',
+      },
+    })
   })
 })
