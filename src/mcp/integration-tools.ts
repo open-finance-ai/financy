@@ -35,6 +35,15 @@ function required(args: Record<string, unknown>, key: string): string {
   return value
 }
 
+function optionalIdempotencyKey(args: Record<string, unknown>): string | undefined {
+  const value = args.idempotencyKey
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string') {
+    throw new CliError(EXIT.USAGE, 'INVALID_ARGUMENT', 'the `idempotencyKey` argument must be a string')
+  }
+  return value
+}
+
 function selected(args: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
   return Object.fromEntries(keys.filter((key) => args[key] !== undefined).map((key) => [key, args[key]]))
 }
@@ -84,6 +93,11 @@ const recipients = {
   items: { type: 'string' },
   description: 'up to three email recipients; absent or empty sends no email',
 }
+const idempotencyKey = {
+  type: 'string',
+  description:
+    'optional printable ASCII key (e.g. a UUID) to make retrying the same draft return the first one instead of creating a duplicate; reuse a key only when retrying the identical request (reusing it for a different draft returns IDEMPOTENCY_KEY_REUSED)',
+}
 const paymentProperties = {
   paymentMethod: { type: 'string', enum: ['bank_transfer', 'cash', 'cheque', 'card', 'other'] },
   paymentDate: localDate('payment date, YYYY-MM-DD'),
@@ -108,6 +122,7 @@ const invoiceProperties = {
   pricesIncludeVat: { type: 'boolean' },
   dueDate: localDate('due date, YYYY-MM-DD'),
   recipients,
+  idempotencyKey,
 }
 const invoiceRequired = ['integrationId', 'counterpartyId', 'lines', 'pricesIncludeVat']
 const paymentRequired = ['paymentMethod', 'paymentDate']
@@ -121,7 +136,7 @@ const schema = (properties: Record<string, unknown>, req?: string[]): JsonSchema
 })
 
 const draft = (a: Record<string, unknown>, ctx: Parameters<ToolDef['run']>[1], body: unknown) =>
-  createDraft(ctx.config, ctx.now, required(a, 'integrationId'), body)
+  createDraft(ctx.config, ctx.now, required(a, 'integrationId'), body, optionalIdempotencyKey(a))
 
 export const INTEGRATION_TOOLS: ToolDef[] = [
   {
@@ -285,6 +300,7 @@ export const INTEGRATION_TOOLS: ToolDef[] = [
         withholdingMinor: { type: 'integer', description: 'withholding tax at source, minor units' },
         ...paymentProperties,
         recipients,
+        idempotencyKey,
       },
       ['integrationId', 'targetDocumentId', ...paymentRequired],
     ),
@@ -310,6 +326,7 @@ export const INTEGRATION_TOOLS: ToolDef[] = [
             required: ['targetDocumentId'],
           },
         },
+        idempotencyKey,
       },
       ['integrationId', 'items'],
     ),

@@ -272,6 +272,24 @@ export function assertDraftBody(body: unknown): Record<string, unknown> {
   return body as Record<string, unknown>
 }
 
+// Printable US-ASCII (0x20-0x7E) without leading or trailing whitespace: Fetch trims
+// leading/trailing SP/HTAB (breaking wire/envelope parity and collapsing whitespace-only
+// keys to ""), throws TypeError on disallowed control bytes (e.g. CR/LF/NUL/BEL/DEL) or
+// non-ByteString (>0xFF) characters such as Hebrew (which httpFetch would misreport as
+// API_UNAVAILABLE), and otherwise lets interior HTAB or Latin-1 obs-text onto the wire.
+const IDEMPOTENCY_KEY = /^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/
+
+function validateIdempotencyKey(value: string): string {
+  if (typeof value !== 'string' || !IDEMPOTENCY_KEY.test(value)) {
+    throw new CliError(
+      EXIT.USAGE,
+      'INVALID_ARGUMENT',
+      'idempotency key must be a non-empty printable ASCII string without leading or trailing whitespace',
+    )
+  }
+  return value
+}
+
 /**
  * Create a DRAFT (a proposal pending approval). Nothing is issued: the document
  * is created in the business system only after the user approves the draft in
@@ -287,13 +305,14 @@ export async function createDraft<T>(
 ): Promise<DraftEnvelope<T>> {
   const draft = assertDraftBody(body)
   const path = `/${segment('integration id', integrationId)}/proposals`
-  const headers: Record<string, string> = idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}
+  const key = idempotencyKey === undefined ? undefined : validateIdempotencyKey(idempotencyKey)
+  const headers: Record<string, string> = key ? { 'idempotency-key': key } : {}
   const res = await integrationsAuthorized(config, now, (token) =>
     integrationsPost<{ proposal: T }>(config, token, path, draft, headers),
   )
   return {
     data: res.body.proposal,
     replayed: res.replayed,
-    ...(idempotencyKey ? { idempotencyKey } : {}),
+    ...(key ? { idempotencyKey: key } : {}),
   }
 }
