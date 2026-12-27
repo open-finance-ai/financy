@@ -6,6 +6,8 @@ All notable changes to `financy` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.4] — 2026-12-27
+
 ### Changed
 
 - **Your own categories.** The `list_categories` tool description, `financy categories`
@@ -39,6 +41,8 @@ All notable changes to `financy` are documented here. The format follows
   403s are matched on the server's error code, no longer on the word "plan".
 
 ## [0.4.3] — 2026-10-19
+
+Never published on its own; its changes first shipped in 0.4.4.
 
 ### Changed
 
@@ -270,7 +274,8 @@ First public release of the `financy` CLI (v1).
   ship here instead, so a skill can never drift from the CLI version it drives.
   `@open-finance/skills` is deprecated.
 
-[Unreleased]: https://github.com/open-finance-ai/financy/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/open-finance-ai/financy/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/open-finance-ai/financy/releases/tag/v0.4.4
 [0.4.2]: https://github.com/open-finance-ai/financy/releases/tag/v0.4.2
 [0.4.1]: https://github.com/open-finance-ai/financy/releases/tag/v0.4.1
 [0.4.0]: https://github.com/open-finance-ai/financy/releases/tag/v0.4.0
