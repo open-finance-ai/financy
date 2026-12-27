@@ -134,7 +134,7 @@ export const INTEGRATION_TOOLS: ToolDef[] = [
   {
     name: 'list_integrations',
     description:
-      'List the business systems connected to Financy, each with its category: invoicing (invoicing software such as Invoice4U, Morning, SUMIT or iCount, with documents and customers), erp (an ERP such as Priority or Rivhit, read only: documents and customers, and also suppliers, bills, the ledger, orders and inventory) or clearing (a card acquirer such as Isracard Business, with its payouts to the business). Each one has its connection health and sync state. Start here to find an integrationId.',
+      'List the business systems connected to Financy, each with its category: invoicing (invoicing software such as Invoice4U, Morning, SUMIT or iCount, with documents and customers), erp (an ERP such as Priority or Rivhit, read only: documents and customers, and also suppliers, bills, the ledger, orders and inventory) or clearing (card payments: Pelecard, Cardcom, PayPlus or PayMe, read only; only Cardcom and PayMe have payouts). Each one has its connection health and sync state. Start here to find an integrationId.',
     inputSchema: schema({}),
     run: (_a, ctx) => fetchIntegrations(ctx.config, ctx.now),
   },
@@ -219,7 +219,7 @@ export const INTEGRATION_TOOLS: ToolDef[] = [
   },
   {
     name: 'list_clearing_settlements',
-    description: `List the card payouts of one connected clearing integration (Isracard Business), one record per payout (a payment date and currency), filtered by status or payment date. status expected: a future credit the acquirer will pay, not yet in the bank; one dated before today (Israel time) that never became settled is unconfirmed. status settled: already paid into the bank account ending in payoutAccount, so already part of that account's bank balance and transactions; never count it on top of them. Never add expected and settled amounts together, and never merge payouts with invoice receivables: they are different money. amounts: grossMinor, the deductions as positive numbers (commissionMinor, vatMinor, discountMinor, chargingFeeMinor, advanceRepaymentFeeMinor) and netMinor, which is gross minus all deductions; null is unknown. freshness.dataAsOf is when the payouts were last synced. Results are not in date order. ${PAGING_NOTE} ${AMOUNTS}`,
+    description: `List the card payouts of one connected clearing integration (PayMe, or Cardcom when it clears the cards itself; Pelecard and PayPlus have no payouts), one record per payout (a payment date and currency), filtered by status or payment date. status expected: a future credit the acquirer will pay, not yet in the bank; one dated before today (Israel time) that never became settled is unconfirmed. status settled: already paid into the bank account ending in payoutAccount, so already part of that account's bank balance and transactions; never count it on top of them. Never add expected and settled amounts together, and never merge payouts with invoice receivables: they are different money. amounts: grossMinor, the deductions as positive numbers (commissionMinor, vatMinor, discountMinor, chargingFeeMinor, advanceRepaymentFeeMinor) and netMinor, which is gross minus all deductions; null is unknown. freshness.dataAsOf is when the payouts were last synced. Results are not in date order. ${PAGING_NOTE} ${AMOUNTS}`,
     inputSchema: schema(
       {
         integrationId,

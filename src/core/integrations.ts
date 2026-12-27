@@ -7,7 +7,7 @@ import { EXIT } from '../exit-codes.js'
 import type { ListArgs, ListEnvelope, GetEnvelope } from './read.js'
 
 // --- Business-system integrations: invoicing (Invoice4U, Morning, SUMIT, iCount), ERP
-// (Priority, Rivhit) and card clearing (Isracard Business). The single source of truth for paths + query
+// (Priority, Rivhit) and card clearing (Pelecard, Cardcom, PayPlus, PayMe). The single source of truth for paths + query
 // mapping, shared by the CLI commands (src/commands/integration-commands.ts) and
 // the local MCP server's tools. ---
 
@@ -206,7 +206,7 @@ export interface SettlementListArgs extends ListArgs {
 }
 
 /**
- * Card payouts of one clearing integration (Isracard Business): `expected` is a
+ * Card payouts of one clearing integration (Cardcom, PayMe): `expected` is a
  * future credit not yet in the bank, `settled` is already paid into the payout
  * account (and so already in that account's balance and transactions).
  */
