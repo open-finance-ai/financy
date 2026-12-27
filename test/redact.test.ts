@@ -4,7 +4,19 @@ import { testConfigDir } from './setup.js'
 import { callTool } from '../src/mcp/tools.js'
 import { callLocalTool } from '../src/mcp/integration-tools.js'
 import { redactIdentifiers } from '../src/mcp/redact.js'
-import { INTEGRATION_ID, CUSTOMER_ID, customer, freshness } from './fixtures/integrations.js'
+import {
+  INTEGRATION_ID,
+  CUSTOMER_ID,
+  ERP_ID,
+  customer,
+  freshness,
+  supplier,
+  billOlder,
+  ledgerIncome,
+  salesOrder,
+  inventoryItem,
+  payables,
+} from './fixtures/integrations.js'
 
 let teardown: (() => Promise<void>) | undefined
 afterEach(async () => {
@@ -107,6 +119,52 @@ describe('the local MCP server redacts its results', () => {
     expect(result.data).not.toHaveProperty('businessTaxId')
     expect(result.data).toMatchObject({ id: CUSTOMER_ID, integrationId: INTEGRATION_ID })
   })
+
+  // Every key a supplier's or the business's identifier could arrive under, on the row and on its nested party.
+  const identifiers = {
+    businessTaxId: '500000000',
+    nationalId: '000000018',
+    psuId: '000000018',
+    psuCorporateId: '500000000',
+    customerId: '500000000',
+    orgId: 'org_1',
+    userId: 'person@example.com',
+  }
+  const page = (item: object) => ({ items: [{ ...item, ...identifiers }], nextCursor: null, freshness })
+  const erpTools: Array<[string, string, unknown, unknown]> = [
+    [
+      'get_payables',
+      'payables',
+      { ...payables, suppliers: payables.suppliers.map((s) => ({ ...s, ...identifiers, supplier: { ...s.supplier, ...identifiers } })) },
+      payables,
+    ],
+    ['list_suppliers', 'suppliers', page(supplier), [{ ...supplier, businessTaxId: undefined }]],
+    ['list_bills', 'bills', page({ ...billOlder, supplier: { ...billOlder.supplier, ...identifiers } }), [billOlder]],
+    ['list_ledger_balances', 'ledger', page(ledgerIncome), [ledgerIncome]],
+    [
+      'list_orders',
+      'orders',
+      page({ ...salesOrder, counterparty: { ...salesOrder.counterparty, ...identifiers } }),
+      [salesOrder],
+    ],
+    ['list_inventory', 'inventory', page(inventoryItem), [inventoryItem]],
+  ]
+
+  for (const [tool, route, body, expected] of erpTools) {
+    it(`${tool} leaves without tax ids, national ids or logins at any depth, and otherwise whole`, async () => {
+      const pool = setup()
+      pool.intercept({ path: `/integrations/${ERP_ID}/${route}`, method: 'GET' }).reply(200, body as object)
+
+      const result = (await callLocalTool(tool, { integrationId: ERP_ID }, { env: env() })) as { data: unknown }
+
+      const text = JSON.stringify(result)
+      for (const [key, value] of Object.entries(identifiers)) {
+        expect(text).not.toContain(`"${key}"`)
+        expect(text).not.toContain(value)
+      }
+      expect(result.data).toEqual(expected)
+    })
+  }
 
   it('leaves the published callTool whole, for hosts that redact their own way', async () => {
     const pool = setup()
