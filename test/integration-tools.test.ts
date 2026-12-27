@@ -102,9 +102,9 @@ describe('invoicing tool registry', () => {
     }
   })
 
-  it('list_integrations names every supported invoicing system and the clearing one', () => {
+  it('list_integrations names every supported invoicing, ERP and clearing system', () => {
     const tool = INTEGRATION_TOOLS.find((t) => t.name === 'list_integrations')!
-    for (const system of ['Invoice4U', 'Morning', 'SUMIT', 'iCount', 'Priority', 'Rivhit', 'Isracard Business']) {
+    for (const system of ['Invoice4U', 'Morning', 'SUMIT', 'iCount', 'Priority', 'Rivhit', 'Pelecard', 'Cardcom', 'PayPlus', 'PayMe']) {
       expect(tool.description).toContain(system)
     }
   })

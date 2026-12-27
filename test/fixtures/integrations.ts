@@ -109,7 +109,7 @@ export const upgradeRequired = {
 
 export const CLEARING_ID = 'intg_01J9ZK7C1E2A3R4I5N6G7I8D9X'
 
-/** A card-clearing integration (Isracard Business): payouts, no documents. */
+/** A card-clearing integration: payouts, no documents. */
 export const clearingIntegration = {
   id: CLEARING_ID,
   connectorId: 'isracard',

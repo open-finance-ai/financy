@@ -80,11 +80,11 @@ financy transactions list|get <id>   Transactions with --from/--to/--account/--t
 financy categories                   The category taxonomy (English + Hebrew) and your own categories
 financy providers list|branches      Reference data: banks and branches
 financy refresh                      Trigger an on-demand refresh of all connections (20 credits)
-financy integrations list|get <id>   Connected business systems (invoicing: Invoice4U, Morning, SUMIT, iCount; ERP: Priority, Rivhit; clearing: Isracard Business)
+financy integrations list|get <id>   Connected business systems (invoicing: Invoice4U, Morning, SUMIT, iCount; ERP: Priority, Rivhit; clearing: Pelecard, Cardcom, PayPlus, PayMe)
 financy receivables                  Who owes you what: open and overdue invoices, aged per customer
 financy documents list|get           Invoices, receipts and credit notes in a business system
 financy customers list|get           Customers in a business system
-financy settlements list             Card payouts from a clearing integration (Isracard Business)
+financy settlements list             Card payouts from a clearing integration (Cardcom, PayMe)
 financy payables <id>                What you owe suppliers, aged per supplier (ERP)
 financy suppliers list               Suppliers in an ERP (Priority, Rivhit)
 financy bills list                   Supplier invoices and credits in an ERP
@@ -222,22 +222,27 @@ units (`…Minor`, agorot for ILS) exactly as the API returns it, and record lis
 carry a `freshness` object saying how recent the synced data is. Record lists page
 with `--limit`, `--cursor` and `--all`; `proposals list` takes only `--limit` (max 50).
 
-### Card payouts (Isracard Business)
+### Card payouts (Cardcom, PayMe)
 
-If the business clears cards with Isracard, connect **Isracard Business** in the
-Financy app (Pro and above). It is a **clearing** integration: no invoices, just
-the payouts Isracard makes to the business — `expected` (a future credit, not yet in
-the bank) and `settled` (already paid into the account ending in `TO ACCOUNT`, so
-already part of that account's balance and transactions; never add it on top).
+If the business takes card payments through **Cardcom**, **PayMe**, **Pelecard** or
+**PayPlus**, connect it in the Financy app (Pro and above; all four are in **beta**).
+It is a **clearing** integration: no invoices. `financy settlements` reads the payouts
+of **PayMe**, and of **Cardcom** when Cardcom itself clears the cards. Pelecard and
+PayPlus report card sales, not payouts, so they have none to list. The payouts are
+`settled`: already paid into the account ending in `TO ACCOUNT`, so already part of
+that account's balance and transactions; never add them on top.
+
+The card sales themselves are not in the CLI yet. Read them through the
+[API](https://docs-financy.open-finance.ai/docs/business-systems-api) or the hosted
+connector.
 
 ```sh
 financy integrations list                         # the clearing one has CATEGORY clearing
-financy settlements list <integrationId> --status expected
 financy settlements list <integrationId> --from 2026-10-01 --to 2026-10-31 --all --json
 ```
 
-The table shows gross and net (after commission, VAT and fees) in shekels, latest
-payment date first; `--json` keeps every deduction in minor units.
+The table shows gross and net in shekels, latest payment date first. Cardcom and
+PayMe state only the net of a payout, so its gross and deductions are empty.
 
 ### ERP (Priority, Rivhit)
 

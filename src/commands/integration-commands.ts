@@ -443,7 +443,7 @@ export function registerIntegrationCommands(
   const integrations = program
     .command('integrations')
     .description(
-      'Connected business systems (invoicing: Invoice4U, Morning, SUMIT, iCount; ERP: Priority, Rivhit; clearing: Isracard Business)',
+      'Connected business systems (invoicing: Invoice4U, Morning, SUMIT, iCount; ERP: Priority, Rivhit; clearing: Pelecard, Cardcom, PayPlus, PayMe)',
     )
   integrations
     .command('list')
@@ -549,7 +549,7 @@ export function registerIntegrationCommands(
   // --- settlements (card clearing payouts) ---
   const settlements = program
     .command('settlements')
-    .description('Card payouts from a clearing integration (Isracard Business): expected and settled')
+    .description('Card payouts from a clearing integration (Cardcom, PayMe)')
   settlements
     .command('list <integrationId>')
     .option('--status <status>', 'expected (a future credit, not yet in the bank) | settled (already paid into the bank)')

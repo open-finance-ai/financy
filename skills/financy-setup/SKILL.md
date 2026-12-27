@@ -151,7 +151,8 @@ The invoicing commands need CLI **0.4.0** or later, `financy settlements` needs
 
 Besides bank and card data, the same credentials read a connected invoicing
 system — Invoice4U, Morning, SUMIT or iCount — an ERP (Priority or Rivhit, Pro and
-above, read only, beta) and a card-clearing integration (Isracard Business). If the
+above, read only, beta) and a card-clearing integration (Pelecard, Cardcom, PayPlus
+or PayMe, Pro and above, read only, beta). If the
 user mentions invoices, receipts, customers, "who owes me", suppliers, what they owe,
 the ledger, orders, stock or card payouts, check what is connected:
 
@@ -164,7 +165,8 @@ financy integrations list --json
 - Each integration has a `category`: `invoicing` (documents, customers, receivables),
   `erp` (documents and customers, plus `financy payables <integrationId>` and
   `suppliers|bills|ledger|orders|inventory list <integrationId>`; read only, never
-  drafts) or `clearing` (card payouts only — `financy settlements list <integrationId>`).
+  drafts) or `clearing` (card payouts — `financy settlements list <integrationId>`; only
+  PayMe, and Cardcom when it clears the cards itself, have payouts).
   Payables are what the business owes; never net them against receivables.
   Never add `expected` and `settled` payouts together, and never add settled payouts
   on top of the bank balance: they are already in it.
