@@ -20,6 +20,7 @@ import {
   createDraft,
 } from '../core/integrations.js'
 import { TOOLS, dispatchTool, type CallToolIO, type JsonSchema, type ToolDef } from './tools.js'
+import { redactIdentifiers } from './redact.js'
 
 /*
  * Business-system tools (invoicing and card clearing), served only by this CLI's own stdio server
@@ -73,7 +74,7 @@ const DRAFT =
   AMOUNTS
 const PAGING_NOTE =
   'A page shorter than limit with a non-null nextPage means more may match: call again with that cursor, or pass all.'
-const ERP_PAGING = `Results are not in date order. ${PAGING_NOTE}`
+const ERP_PAGING = `Results are not in date order. ${PAGING_NOTE} nextPage null means nothing else matches.`
 
 const integrationId = { type: 'string', description: 'an integration id (intg_…) from list_integrations' }
 const documentId = { type: 'string', description: 'a document id (idoc_…) from list_invoicing_documents' }
@@ -468,11 +469,15 @@ export const LOCAL_TOOLS: ToolDef[] = [...TOOLS, ...INTEGRATION_TOOLS]
 
 const LOCAL_BY_NAME = new Map(LOCAL_TOOLS.map((t) => [t.name, t]))
 
-/** `callTool` for the local stdio server, which also routes the invoicing tools. */
-export function callLocalTool(
+/**
+ * `callTool` for the local stdio server, which also routes the invoicing tools.
+ * Its result goes to an LLM, so it leaves without the identifiers the hosted server
+ * strips too (`redactIdentifiers`); `callTool` itself stays whole for hosts that redact their own way.
+ */
+export async function callLocalTool(
   name: string,
   args: Record<string, unknown>,
   io: CallToolIO,
 ): Promise<unknown> {
-  return dispatchTool(LOCAL_BY_NAME, name, args, io)
+  return redactIdentifiers(await dispatchTool(LOCAL_BY_NAME, name, args, io))
 }

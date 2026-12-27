@@ -1,6 +1,6 @@
 {
   "name": "financy",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Your Open-Finance accounts, balances and transactions in the terminal — with an embedded MCP server and agent skills",
   "type": "module",
   "bin": {

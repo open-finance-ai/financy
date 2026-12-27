@@ -333,7 +333,9 @@ describe('invoicing read tools', () => {
 
       const q = new URLSearchParams(seen.split('?')[1])
       for (const [key, value] of Object.entries(expected)) expect(q.get(key)).toBe(value)
-      expect(result.data).toEqual([item])
+      // The supplier's tax id never reaches the model; everything else passes through.
+      expect(result.data[0]).not.toHaveProperty('businessTaxId')
+      expect(result.data).toEqual([{ ...(item as object), businessTaxId: undefined }])
       expect(result.freshness).toEqual(freshness)
     })
   }

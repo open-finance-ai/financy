@@ -147,7 +147,7 @@ cost.
 
 The invoicing commands need CLI **0.4.0** or later, `financy settlements` needs
 **0.4.2**, and the ERP commands (`payables`, `suppliers`, `bills`, `ledger`,
-`orders`, `inventory`) need **0.4.4** (`financy --version`; `financy update` if older).
+`orders`, `inventory`) need **0.4.5** (`financy --version`; `financy update` if older).
 
 Besides bank and card data, the same credentials read a connected invoicing
 system — Invoice4U, Morning, SUMIT or iCount — an ERP (Priority or Rivhit, Pro and
@@ -194,6 +194,13 @@ Tell the user, in plain terms:
 
 Then stop. Do not retry the command, do not ask for different credentials, and
 do not look for a workaround.
+
+Exit `4` with `"code":"ACCOUNT_LIMIT_REACHED"` is different: the plan is paid, but
+the organization has more corporate bank accounts and cards connected than the plan
+allows. Personal accounts never count. Connections and `financy status` still work;
+account and transaction reads are blocked. Tell the user they can upgrade, add an
+account slot in Financy → Settings → Plan, or remove a corporate account they don't
+need. Do not tell them they need a paid plan.
 
 ## Non-interactive and CI environments
 

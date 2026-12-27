@@ -735,6 +735,30 @@ describe('financy ERP reads (Priority, Rivhit)', () => {
     expect(out.nextPage).toBeNull()
   })
 
+  // Names in an ERP are text other people typed.
+  const hostile = 'Acme\u001b]52;c;eA==\u0007\u202eLtd\u200b'
+  const onePage = (item: object) => ({ items: [item], nextCursor: null, freshness })
+  const hostileTables: Array<[string[], string, unknown]> = [
+    [['payables', ERP_ID], 'payables', { ...payables, suppliers: [{ ...payables.suppliers[0], supplier: { id: supplier.id, name: hostile } }] }],
+    [['suppliers', 'list', ERP_ID], 'suppliers', onePage({ ...supplier, name: hostile })],
+    [['bills', 'list', ERP_ID], 'bills', onePage({ ...billOlder, supplier: { ...billOlder.supplier, name: hostile } })],
+    [['ledger', 'list', ERP_ID], 'ledger', onePage({ ...ledgerIncome, account: { ...ledgerIncome.account, name: hostile } })],
+    [['orders', 'list', ERP_ID], 'orders', onePage({ ...salesOrder, counterparty: { ...salesOrder.counterparty, name: hostile } })],
+    [['inventory', 'list', ERP_ID], 'inventory', onePage({ ...inventoryItem, name: hostile })],
+  ]
+  for (const [argv, route, body] of hostileTables) {
+    it(`the ${argv[0]} table prints no control or formatting characters from the data`, async () => {
+      const pool = setup()
+      capture(pool, 'GET', `${BASE}/${ERP_ID}/${route}`, body)
+
+      const { code, stdout } = await runCli(argv, { env: ENV })
+
+      expect(code).toBe(0)
+      expect(stdout).toContain('Acme]52;c;eA==Ltd')
+      expect(stdout.replace(/\n/g, '')).not.toMatch(/[\p{Cc}\p{Cf}]/u)
+    })
+  }
+
   it('refuses an id that is not id-shaped before calling the API', async () => {
     setup()
     for (const command of [['payables'], ['suppliers', 'list'], ['bills', 'list'], ['ledger', 'list'], ['orders', 'list'], ['inventory', 'list']]) {
