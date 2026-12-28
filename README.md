@@ -254,6 +254,9 @@ general ledger by month, sales and purchase orders, and inventory. **Priority**
 (Priority Cloud) and **Rivhit** are supported; these streams are in **beta**. Rivhit's
 ledger holds profit-and-loss accounts only, so it has no balance sheet.
 
+> **Rivhit is temporarily unavailable:** new connections are off and reads return
+> `CONNECTOR_UNAVAILABLE`.
+
 ```sh
 financy integrations list                         # the ERP one has CATEGORY erp
 financy payables <integrationId>                  # open bills aged per supplier
